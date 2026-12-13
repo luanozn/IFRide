@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:if_ride/controllers/auth_controller.dart';
+import 'package:if_ride/controllers/global_chat_controller.dart';
 import 'package:if_ride/models/conversation.dart';
-import 'package:if_ride/services/chat_service.dart';
 import 'package:if_ride/views/screens/chat_screen.dart';
+import 'package:if_ride/views/widgets/unread_badge.dart';
 
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({super.key});
@@ -13,30 +14,12 @@ class ConversationsScreen extends StatefulWidget {
 }
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
-  final _chatService = ChatService();
-  List<Conversation> _conversations = [];
-  bool _isLoading = false;
-  String? _error;
+  late final GlobalChatController _chatController;
 
   @override
   void initState() {
     super.initState();
-    _loadConversations();
-  }
-
-  Future<void> _loadConversations() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-    try {
-      final data = await _chatService.getConversations();
-      setState(() => _conversations = data);
-    } catch (e) {
-      setState(() => _error = e.toString().replaceAll('Exception: ', ''));
-    } finally {
-      setState(() => _isLoading = false);
-    }
+    _chatController = Get.find<GlobalChatController>();
   }
 
   @override
@@ -52,25 +35,32 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         elevation: 0,
       ),
       backgroundColor: Colors.white,
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? _ErrorState(error: _error!, onRetry: _loadConversations)
-              : _conversations.isEmpty
-                  ? _EmptyState()
-                  : RefreshIndicator(
-                      onRefresh: _loadConversations,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        itemCount: _conversations.length,
-                        separatorBuilder: (_, __) =>
-                            Divider(height: 1, color: Colors.grey.shade200),
-                        itemBuilder: (_, i) => _ConversationTile(
-                          conversation: _conversations[i],
-                          onReturn: _loadConversations,
-                        ),
-                      ),
-                    ),
+      body: Obx(() {
+        if (_chatController.isLoadingConversations.value) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (_chatController.conversationsError.value != null) {
+          return _ErrorState(
+            error: _chatController.conversationsError.value!,
+            onRetry: _chatController.loadConversations,
+          );
+        }
+        if (_chatController.conversations.isEmpty) return _EmptyState();
+
+        return RefreshIndicator(
+          onRefresh: _chatController.loadConversations,
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            itemCount: _chatController.conversations.length,
+            separatorBuilder: (_, __) =>
+                Divider(height: 1, color: Colors.grey.shade200),
+            itemBuilder: (_, i) => _ConversationTile(
+              conversation: _chatController.conversations[i],
+              onReturn: _chatController.loadConversations,
+            ),
+          ),
+        );
+      }),
     );
   }
 }
@@ -84,6 +74,7 @@ class _ConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final authController = Get.find<AuthController>();
     final currentUserId = authController.currentUser.value?.id ?? '';
+    final chatController = Get.find<GlobalChatController>();
     final primaryColor = Theme.of(context).primaryColor;
 
     final isDriver = conversation.driverId == currentUserId;
@@ -91,7 +82,8 @@ class _ConversationTile extends StatelessWidget {
         isDriver ? conversation.passengerName : conversation.driverName;
     final otherId =
         isDriver ? conversation.passengerId : conversation.driverId;
-    final roleLabel = isDriver ? 'Motorista' : 'Passageiro';
+    // Rótulo descreve o OUTRO participante (cujo nome é exibido)
+    final roleLabel = isDriver ? 'Passageiro' : 'Motorista';
 
     return ListTile(
       contentPadding:
@@ -155,6 +147,13 @@ class _ConversationTile extends StatelessWidget {
           ],
         ),
       ),
+      trailing: Obx(() {
+        final count = chatController.unreadCountFor(
+          rideId: conversation.rideId,
+          otherUserId: otherId,
+        );
+        return count > 0 ? UnreadBadge(count: count) : const SizedBox.shrink();
+      }),
       onTap: () => Get.to(() => ChatScreen(
             rideId: conversation.rideId,
             recipientId: otherId,

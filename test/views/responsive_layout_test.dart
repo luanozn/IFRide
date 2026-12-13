@@ -16,6 +16,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:if_ride/controllers/auth_controller.dart';
+import 'package:if_ride/controllers/global_chat_controller.dart';
 import 'package:if_ride/controllers/new_ride_controller.dart';
 import 'package:if_ride/models/ride.dart';
 import 'package:if_ride/utils/constants.dart';
@@ -266,8 +267,8 @@ final _scenarios = <_Scenario>[
   _Scenario('Janela: valor da carona', () => NewRideScreen(), afterPump: (t) async {
     Get.find<NewRideController>().stepIndex.value = 1;
     await t.pumpAndSettle();
-    await t.ensureVisible(find.text('Valor:'));
-    await t.tap(find.text('Valor:'));
+    await t.ensureVisible(find.byKey(const Key('ride_price_value')));
+    await t.tap(find.byKey(const Key('ride_price_value')));
     await t.pumpAndSettle();
   }),
   _Scenario('Janela: adicionar veículo', () => VehicleScreen(), afterPump: (t) async {
@@ -352,6 +353,9 @@ void main() {
           try {
             await http.runWithClient(() async {
               Get.put(AuthController(), permanent: true);
+              if (scenario.name == 'Conversas' || scenario.name == 'Chat') {
+                Get.put(GlobalChatController(mockMode: true));
+              }
               await tester.pumpWidget(GetMaterialApp(
                 theme: ThemeColors.lightTheme,
                 debugShowCheckedModeBanner: false,

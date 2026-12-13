@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:get/get.dart';
+import 'package:if_ride/controllers/auth_controller.dart';
+import 'package:if_ride/controllers/global_chat_controller.dart';
 import 'package:if_ride/models/chat_message.dart';
 import 'package:if_ride/models/conversation.dart';
 import 'package:if_ride/models/user.dart';
@@ -42,15 +44,19 @@ class ChatController extends GetxController {
   // intervalo, o envio é considerado falho.
   static const _echoTimeout = Duration(seconds: 6);
 
-  late final _chatService = ChatService(mockMode: mockMode);
+  late final GlobalChatController _globalChatController =
+      Get.find<GlobalChatController>();
+  late final ChatService _chatService = _globalChatController.chatService;
+  StreamSubscription<ChatMessage>? _messageSubscription;
 
   final messages = <ChatMessage>[].obs;
   final isLoadingMessages = false.obs;
-  final isConnected = false.obs;
-  final connectionError = RxnString();
   final availability = ChatAvailability.checking.obs;
 
   final _pendingEchoes = <_PendingEcho>[];
+
+  RxBool get isConnected => _globalChatController.isConnected;
+  RxnString get connectionError => _globalChatController.connectionError;
 
   // Mantido para compatibilidade com ChatScreen
   RxString get otherUserName => recipientName.obs;
@@ -65,13 +71,30 @@ class ChatController extends GetxController {
     _loadAvailability();
   }
 
+  // O controller é criado com Get.put dentro do build da ChatScreen. Zerar o
+  // badge no onInit alterava o unreadCounts (observado pelos badges da barra
+  // e da lista de conversas) durante o build: "setState() called during
+  // build". O onReady roda depois do primeiro frame.
+  @override
+  void onReady() {
+    super.onReady();
+    _globalChatController.openConversation(
+      rideId: rideId,
+      otherUserId: recipientId,
+    );
+  }
+
   @override
   void onClose() {
     for (final pending in _pendingEchoes) {
       if (!pending.completer.isCompleted) pending.completer.complete(false);
     }
     _pendingEchoes.clear();
-    _chatService.disconnect();
+    _messageSubscription?.cancel();
+    _globalChatController.closeConversation(
+      rideId: rideId,
+      otherUserId: recipientId,
+    );
     super.onClose();
   }
 
@@ -80,7 +103,15 @@ class ChatController extends GetxController {
     try {
       final history = await _chatService.getHistory(rideId);
       // O motorista recebe o histórico com todos os passageiros da carona
-      messages.assignAll(history.where(_isFromThisConversation));
+      final conversationMessages =
+          history.where(_isFromThisConversation).toList();
+      messages.assignAll(conversationMessages);
+      final userId = Get.find<AuthController>().currentUser.value?.id;
+      for (final message in conversationMessages) {
+        if (message.recipientId == userId && message.messageStatus != 'READ') {
+          await _globalChatController.markMessageAsRead(message.id);
+        }
+      }
     } catch (_) {
       // histórico vazio não é erro crítico
     } finally {
@@ -89,26 +120,13 @@ class ChatController extends GetxController {
   }
 
   void _connectWebSocket() {
-    _chatService.connect(
-      rideId: rideId,
-      onMessage: (msg) {
-        // A fila privada traz mensagens de todas as conversas do usuário
-        if (!_isFromThisConversation(msg)) return;
-        _confirmEcho(msg);
-        // Evita duplicar mensagem que já veio do histórico
-        if (!messages.any((m) => m.id == msg.id)) {
-          messages.add(msg);
-        }
-      },
-      onConnected: () {
-        isConnected.value = true;
-        connectionError.value = null;
-      },
-      onError: (error) {
-        isConnected.value = false;
-        connectionError.value = error;
-      },
-    );
+    _messageSubscription = _globalChatController.messages.listen((msg) {
+      if (!_isFromThisConversation(msg)) return;
+      _confirmEcho(msg);
+      if (!messages.any((m) => m.id == msg.id)) {
+        messages.add(msg);
+      }
+    });
   }
 
   bool _isFromThisConversation(ChatMessage msg) =>
