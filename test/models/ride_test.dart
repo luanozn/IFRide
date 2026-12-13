@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:if_ride/models/ride.dart';
+import 'package:if_ride/models/request_seat_dto.dart';
 
 // JSON mínimo reutilizável para evitar repetição
 Map<String, dynamic> _rideJson({
@@ -194,6 +195,22 @@ void main() {
       expect(p.id, equals('part-1'));
     });
 
+    test('mapeia pickupPoint opcional', () {
+      final json = {
+        'id': 'part-1',
+        'ride': _rideJson(),
+        'passenger': {'id': 'pass-1', 'name': 'Maria'},
+        'pickupPoint': 'Bloco B',
+        'status': 'PENDING',
+        'requestedAt': '2026-02-20T14:00:00Z',
+      };
+
+      expect(
+        RideParticipantResponse.fromJson(json).pickupPoint,
+        equals('Bloco B'),
+      );
+    });
+
     test('status padrão PENDING quando campo ausente', () {
       final json = {
         'ride': _rideJson(),
@@ -214,6 +231,19 @@ void main() {
       final p = RideParticipantResponse.fromJson(json);
       expect(p.passengerName, equals(''));
       expect(p.passengerId, equals(''));
+    });
+  });
+
+  group('RequestSeatDto.toJson', () {
+    test('omite pickupPoint quando nulo', () {
+      expect(const RequestSeatDto().toJson(), isEmpty);
+    });
+
+    test('inclui pickupPoint quando selecionado', () {
+      expect(
+        const RequestSeatDto(pickupPoint: 'Bloco B').toJson(),
+        equals({'pickupPoint': 'Bloco B'}),
+      );
     });
   });
 }

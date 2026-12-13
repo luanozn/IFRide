@@ -97,6 +97,7 @@ class RideParticipantResponse {
   final RideResponse ride;
   final String passengerName;
   final String passengerId;
+  final String? pickupPoint;
   final String status; // PENDING, ACCEPTED, REJECTED, CANCELLED
   final String requestedAt;
 
@@ -105,6 +106,7 @@ class RideParticipantResponse {
     required this.ride,
     required this.passengerName,
     required this.passengerId,
+    this.pickupPoint,
     required this.status,
     required this.requestedAt,
   });
@@ -116,6 +118,7 @@ class RideParticipantResponse {
       ride: RideResponse.fromJson(json['ride'] ?? {}),
       passengerName: passenger['name'] ?? '',
       passengerId: passenger['id'] ?? '',
+      pickupPoint: json['pickupPoint'] as String?,
       status: json['status'] ?? 'PENDING',
       requestedAt: json['requestedAt'] ?? '',
     );

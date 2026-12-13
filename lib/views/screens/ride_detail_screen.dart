@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:if_ride/controllers/auth_controller.dart';
 import 'package:if_ride/models/ride.dart';
+import 'package:if_ride/models/request_seat_dto.dart';
 import 'package:if_ride/services/ride_service.dart';
 import 'package:if_ride/views/screens/chat_screen.dart';
+import 'package:if_ride/views/widgets/pickup_points_card_widget.dart';
+import 'package:if_ride/views/widgets/request_ride_bottom_sheet.dart';
 
 class RideDetailScreen extends StatefulWidget {
   const RideDetailScreen({super.key, required this.ride, this.participation});
@@ -80,6 +83,13 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
             _RouteCard(ride: ride, primaryColor: primaryColor),
             const SizedBox(height: 20),
             _DetailsCard(ride: ride, primaryColor: primaryColor),
+            if (ride.pickupPoints.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              PickupPointsCardWidget(
+                pickupPoints: ride.pickupPoints,
+                primaryColor: primaryColor,
+              ),
+            ],
             const SizedBox(height: 20),
             if (_isOwner) ...[
               _RideStatusActions(
@@ -130,30 +140,35 @@ class _RideDetailScreenState extends State<RideDetailScreen> {
     if (ride.id == null) return;
 
     if (ride.pickupPoints.isEmpty) {
-      _doRequestSeat(ride.id!, ride.origin);
+      await _doRequestSeat(ride.id!, const RequestSeatDto());
       return;
     }
 
-    // Pede ao passageiro que escolha o ponto de embarque
     final picked = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _PickupPointSheet(
-        origin: ride.origin,
-        pickupPoints: ride.pickupPoints,
-      ),
+      builder: (_) =>
+          RequestRideBottomSheet(pickupPoints: ride.pickupPoints),
     );
     if (picked != null && mounted) {
-      _doRequestSeat(ride.id!, picked);
+      await _doRequestSeat(
+        ride.id!,
+        RequestSeatDto(pickupPoint: picked),
+      );
     }
   }
 
-  Future<void> _doRequestSeat(String rideId, String pickupPoint) async {
+  Future<void> _doRequestSeat(
+    String rideId,
+    RequestSeatDto request,
+  ) async {
     setState(() => _isRequesting = true);
     try {
-      await _rideService.requestSeat(rideId, pickupPoint);
+      await _rideService.requestSeat(rideId, request);
       Get.snackbar(
         'Solicitação enviada!',
         'Aguarde o motorista aceitar sua entrada.',
@@ -783,9 +798,28 @@ class _ParticipantCard extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(participant.passengerName,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w500, fontSize: 14)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  participant.passengerName,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w500,
+                    fontSize: 14,
+                  ),
+                ),
+                if (participant.pickupPoint?.trim().isNotEmpty ?? false) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    'Embarque: ${participant.pickupPoint}',
+                    style: const TextStyle(
+                      color: Colors.black54,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           if (isProcessing)
             const SizedBox(
@@ -970,8 +1004,6 @@ class _DetailsCard extends StatelessWidget {
     );
   }
 }
-
-
 class _RequestSeatButton extends StatelessWidget {
   const _RequestSeatButton({
     required this.ride,
@@ -1044,63 +1076,6 @@ class _DisableRecurrenceButton extends StatelessWidget {
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       ),
-    );
-  }
-}
-
-class _PickupPointSheet extends StatelessWidget {
-  const _PickupPointSheet({required this.origin, required this.pickupPoints});
-  final String origin;
-  final List<String> pickupPoints;
-
-  @override
-  Widget build(BuildContext context) {
-    final allPoints = [origin, ...pickupPoints];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const SizedBox(height: 12),
-        Container(
-          width: 40, height: 4,
-          decoration: BoxDecoration(
-            color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        const SizedBox(height: 16),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20),
-          child: Text('Onde você embarcará?',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        ),
-        const SizedBox(height: 4),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20),
-          child: Text('Selecione o ponto de embarque',
-              style: TextStyle(color: Colors.black54, fontSize: 13)),
-        ),
-        const SizedBox(height: 8),
-        Flexible(
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: allPoints.length,
-            itemBuilder: (ctx, i) {
-              final point = allPoints[i];
-              final isOrigin = i == 0;
-              return ListTile(
-                leading: Icon(
-                  isOrigin ? Icons.radio_button_checked : Icons.location_on_outlined,
-                  color: isOrigin ? Colors.green : Colors.orange,
-                  size: 20,
-                ),
-                title: Text(point),
-                subtitle: isOrigin ? const Text('Origem', style: TextStyle(fontSize: 11)) : null,
-                onTap: () => Navigator.of(ctx).pop(point),
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 16),
-      ],
     );
   }
 }

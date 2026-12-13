@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:if_ride/models/ride.dart';
+import 'package:if_ride/models/request_seat_dto.dart';
 import 'package:if_ride/utils/api_error.dart';
 import 'package:if_ride/utils/constants.dart';
 import 'package:if_ride/utils/http_guard.dart';
@@ -84,12 +85,12 @@ class RideService {
     throw Exception(_errorMessage(response, 'Erro ao buscar suas participações.'));
   }
 
-  Future<void> requestSeat(String rideId, String pickupPoint) async {
+  Future<void> requestSeat(String rideId, RequestSeatDto request) async {
     final url = Uri.parse('$baseUrl/v1/rides/$rideId/request-seat');
     final response = await http.post(
       url,
       headers: await _authHeaders(),
-      body: jsonEncode({'pickupPoint': pickupPoint}),
+      body: jsonEncode(request.toJson()),
     );
 
     if (!guardResponse(response)) throw Exception('Sessão expirada.');
